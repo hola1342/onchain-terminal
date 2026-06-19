@@ -1,0 +1,1158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crypto Terminal — on-chain · heatmap · news</title>
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<style>
+  :root{
+    --ink:#0B0E14; --panel:#11161F; --panel2:#0E1219; --line:#1E2633;
+    --txt:#C9D4E3; --muted:#6B7A90; --amber:#E0A93E;
+    --green:#3FB68B; --red:#E25C5C; --blue:#4D8DD6; --violet:#9B7FD4;
+    --mono:'IBM Plex Mono','SFMono-Regular',Consolas,'Courier New',monospace;
+    --sans:Inter,-apple-system,'Segoe UI',Roboto,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--ink);color:var(--txt);font-family:var(--sans);font-size:14px;line-height:1.5}
+  a{color:var(--blue);text-decoration:none}
+  .wrap{max-width:1380px;margin:0 auto;padding:0 20px 60px}
+
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px;
+    padding:14px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .brand{font-family:var(--mono);font-size:15px;letter-spacing:.08em}
+  .brand b{color:var(--amber);font-weight:600}
+  nav{display:flex;gap:4px}
+  .tab{font-family:var(--mono);font-size:12px;letter-spacing:.08em;padding:7px 16px;cursor:pointer;
+    border:1px solid transparent;border-radius:3px;color:var(--muted)}
+  .tab:hover{color:var(--txt)}
+  .tab.on{color:var(--amber);border-color:var(--line);background:var(--panel)}
+  .topright{display:flex;align-items:baseline;gap:18px;font-family:var(--mono);font-size:12px;color:var(--muted);flex-wrap:wrap}
+  .px{color:var(--txt);font-size:14px}
+  .px b{color:var(--amber)}
+  button{font-family:var(--mono);font-size:12px;background:transparent;color:var(--txt);
+    border:1px solid var(--line);padding:6px 14px;cursor:pointer;border-radius:3px}
+  button:hover{border-color:var(--amber);color:var(--amber)}
+  button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+  .seg{display:flex;border:1px solid var(--line);border-radius:3px;overflow:hidden}
+  .seg button{border:0;border-radius:0;padding:6px 12px;color:var(--muted)}
+  .seg button.on{background:var(--panel);color:var(--amber)}
+  section.tabpage{display:none}
+  section.tabpage.on{display:block}
+
+  /* ---------- on-chain (tab 1) ---------- */
+  .verdict{margin:26px 0 8px;padding:22px 24px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+  .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.18em;color:var(--muted);text-transform:uppercase}
+  .verdict h1{font-family:var(--mono);font-weight:600;font-size:26px;margin:6px 0 4px;letter-spacing:.02em}
+  .verdict p{color:var(--muted);max-width:880px;font-size:13px}
+  .gauge{position:relative;height:46px;margin-top:18px}
+  .gauge .track{position:absolute;left:0;right:0;top:18px;height:6px;border-radius:3px;
+    background:linear-gradient(90deg,#2E7D63 0%,#3FB68B 22%,#6B7A90 50%,#D08A3E 76%,#E25C5C 100%);opacity:.85}
+  .gauge .tick{position:absolute;top:30px;font-family:var(--mono);font-size:10px;color:var(--muted);
+    letter-spacing:.08em;transform:translateX(-50%);white-space:nowrap}
+  .gauge .marker{position:absolute;top:6px;width:2px;height:30px;background:var(--amber);transform:translateX(-50%);
+    transition:left .8s cubic-bezier(.2,.8,.2,1)}
+  .gauge .marker::after{content:attr(data-val);position:absolute;top:-4px;left:8px;font-family:var(--mono);
+    font-size:11px;color:var(--amber)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin-top:22px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px 16px 12px;
+    cursor:pointer;transition:border-color .15s}
+  .card:hover{border-color:#324158}
+  .card.active{border-color:var(--amber)}
+  .card .name{font-size:12px;color:var(--muted);letter-spacing:.04em}
+  .card .val{font-family:var(--mono);font-size:24px;font-weight:600;margin:4px 0 2px}
+  .card .sub{font-family:var(--mono);font-size:11px;color:var(--muted)}
+  .chip{display:inline-block;font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;
+    padding:3px 8px;border-radius:3px;margin-top:8px;border:1px solid}
+  .z-deep{color:#5BD6A8;border-color:#2E7D63;background:rgba(63,182,139,.08)}
+  .z-accum{color:var(--green);border-color:#2E7D63;background:rgba(63,182,139,.05)}
+  .z-neutral{color:var(--muted);border-color:var(--line)}
+  .z-heat{color:#D08A3E;border-color:#7A5526;background:rgba(208,138,62,.07)}
+  .z-euph{color:var(--red);border-color:#7A3434;background:rgba(226,92,92,.08)}
+  .z-info{color:var(--blue);border-color:#2C4A6B}
+  .z-err{color:var(--red);border-color:#7A3434}
+  .spark{width:100%;height:36px;display:block;margin-top:10px;opacity:.9}
+  .card .ld{font-family:var(--mono);font-size:11px;color:var(--muted)}
+  .sectionhead{margin:30px 0 10px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  .sectionhead h2{font-family:var(--mono);font-size:14px;font-weight:600;letter-spacing:.06em}
+  .sectionhead span{font-size:12px;color:var(--muted)}
+  .combos{display:flex;gap:10px;flex-wrap:wrap}
+  .combo{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:10px 14px;cursor:pointer;
+    font-family:var(--mono);font-size:12px;transition:border-color .15s;text-align:left}
+  .combo:hover{border-color:var(--amber)}
+  .combo small{display:block;color:var(--muted);font-family:var(--sans);font-size:11px;margin-top:2px}
+  .panel{margin-top:26px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px}
+  .panel .phead{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:6px}
+  .panel h2{font-family:var(--mono);font-size:15px;font-weight:600}
+  .panel .pdesc{color:var(--muted);font-size:12.5px;max-width:900px}
+  #chart{width:100%;height:560px;margin-top:10px}
+  .ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .ctrl input[type=text]{background:var(--panel2);border:1px solid var(--line);color:var(--txt);
+    font-family:var(--mono);font-size:12px;padding:6px 10px;border-radius:3px;width:300px}
+  .ctrl input:focus{outline:none;border-color:var(--amber)}
+  .ctrl label{font-family:var(--mono);font-size:11px;color:var(--muted);display:flex;gap:5px;align-items:center;cursor:pointer}
+  .dir{margin-top:26px}
+  .dircat{margin-top:14px}
+  .dircat h3{font-family:var(--mono);font-size:12px;color:var(--amber);letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px}
+  .dirlist{display:flex;flex-wrap:wrap;gap:6px}
+  .pagebtn{font-family:var(--sans);font-size:12px;background:var(--panel);border:1px solid var(--line);
+    color:var(--txt);padding:5px 11px;border-radius:3px;cursor:pointer}
+  .pagebtn:hover{border-color:var(--blue);color:var(--blue)}
+  .pagebtn.loaded{border-color:#2C4A6B}
+  .statusline{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:10px}
+
+  /* ---------- heatmap (tab 2) ---------- */
+  .hm-controls{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:20px 0 12px;
+    font-family:var(--mono);font-size:11px;color:var(--muted)}
+  .hm-controls .ctl-label{letter-spacing:.1em;text-transform:uppercase;font-size:10px}
+  #treemap{width:100%;height:680px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+  .hm-note{font-size:12px;color:var(--muted);margin-top:8px;max-width:1000px}
+  table.accum{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12px;margin-top:14px}
+  table.accum th{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
+    text-align:right;padding:8px 12px;border-bottom:1px solid var(--line)}
+  table.accum th:first-child, table.accum td:first-child{text-align:left}
+  table.accum td{padding:7px 12px;border-bottom:1px solid var(--panel2);text-align:right}
+  table.accum tr:hover td{background:var(--panel2)}
+  .pos{color:var(--green)} .neg{color:var(--red)}
+  .scorebar{display:inline-block;height:8px;background:linear-gradient(90deg,#2E5E8C,#3FB68B);border-radius:2px;vertical-align:middle}
+
+  /* ---------- news (tab 3) ---------- */
+  .newsgrid{display:grid;grid-template-columns:1.4fr 1fr;gap:18px;margin-top:20px}
+  @media(max-width:980px){.newsgrid{grid-template-columns:1fr}}
+  .feedcol h2{font-family:var(--mono);font-size:13px;letter-spacing:.1em;color:var(--amber);margin-bottom:4px}
+  .feedcol .fsub{font-size:11.5px;color:var(--muted);margin-bottom:12px}
+  .nitem{display:block;background:var(--panel);border:1px solid var(--line);border-radius:5px;
+    padding:12px 14px;margin-bottom:8px;color:var(--txt);transition:border-color .15s}
+  .nitem:hover{border-color:#324158}
+  .nitem .nt{font-size:13.5px;line-height:1.45}
+  .nitem .nm{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-top:6px;display:flex;gap:10px;flex-wrap:wrap}
+  .nm .src{color:var(--blue)}
+  .srcfilter{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+  .srcchip{font-family:var(--mono);font-size:10px;padding:3px 9px;border:1px solid var(--line);
+    border-radius:3px;cursor:pointer;color:var(--muted)}
+  .srcchip.on{color:var(--amber);border-color:var(--amber)}
+
+  footer{margin-top:34px;padding-top:14px;border-top:1px solid var(--line);
+    font-size:11.5px;color:var(--muted);line-height:1.7}
+  @media (prefers-reduced-motion: reduce){ .gauge .marker{transition:none} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="brand"><b>CRYPTO</b> TERMINAL</div>
+  <nav>
+    <div class="tab on" data-tab="onchain">ON-CHAIN</div>
+    <div class="tab" data-tab="heatmap">HEATMAP</div>
+    <div class="tab" data-tab="news">NEWS &amp; RESEARCH</div>
+    <div class="tab" data-tab="smartmoney">SMART MONEY</div>
+  </nav>
+  <div class="topright">
+    <span class="px">BTC <b id="pxLive">—</b> <span id="pxLiveChg"></span></span>
+    <span id="clock"></span>
+  </div>
+</header>
+
+<!-- ================= TAB 1: ON-CHAIN ================= -->
+<section class="tabpage on" id="tab-onchain">
+  <section class="verdict">
+    <div class="eyebrow">Composite cycle read · 5 signals · tsypruyan feed</div>
+    <h1 id="verdictTitle">Loading on-chain data…</h1>
+    <p id="verdictDesc">Fetching metric pages from tsypruyan.github.io. Each chart page embeds its full
+       data series; this terminal extracts, scores, and re-renders them locally.</p>
+    <div class="gauge">
+      <div class="track"></div>
+      <div class="marker" id="gaugeMarker" data-val="" style="left:0%"></div>
+      <span class="tick" style="left:6%">CAPITULATION</span>
+      <span class="tick" style="left:30%">ACCUMULATION</span>
+      <span class="tick" style="left:50%">NEUTRAL</span>
+      <span class="tick" style="left:72%">HEATING</span>
+      <span class="tick" style="left:94%">EUPHORIA</span>
+    </div>
+    <div class="statusline" id="statusLine"></div>
+    <div class="statusline" id="ocMeta">dataset price: <span id="pxVal">—</span> · <span id="asOf">data: —</span>
+      · <button id="refreshBtn" style="padding:2px 10px;font-size:10px">refresh on-chain</button></div>
+  </section>
+
+  <div class="grid" id="grid"></div>
+
+  <div class="sectionhead"><h2>COMBINED VIEWS</h2><span>overlay multiple metrics in one chart</span></div>
+  <div class="combos" id="combos"></div>
+
+  <section class="panel">
+    <div class="phead">
+      <div>
+        <h2 id="chartTitle">Select a metric, combo, or directory page to render</h2>
+        <div class="pdesc" id="chartDesc">Charts are rebuilt from the original Plotly traces with BTC price overlaid on a log axis.</div>
+      </div>
+      <div class="ctrl">
+        <input type="text" id="customPage" list="pageList"
+               placeholder='search: "sopr", "hodl", or combine: "sopr + mvrv"' spellcheck="false">
+        <datalist id="pageList"></datalist>
+        <button id="customBtn">load</button>
+        <label><input type="checkbox" id="normChk"> normalize 0–1</label>
+      </div>
+    </div>
+    <div id="chart"></div>
+  </section>
+
+  <div class="sectionhead"><h2>ALL ON-CHAIN DATA</h2>
+    <span id="dirCount">full tsypruyan directory — click any page to load it</span></div>
+  <div class="dir" id="dir"></div>
+</section>
+
+<!-- ================= TAB 2: HEATMAP ================= -->
+<section class="tabpage" id="tab-heatmap">
+  <div class="hm-controls">
+    <span class="ctl-label">mode</span>
+    <div class="seg" id="hmMode">
+      <button data-v="mcap" class="on">by market cap</button>
+      <button data-v="volume">by volume</button>
+      <button data-v="accum">accumulation screener</button>
+    </div>
+    <span class="ctl-label">timeframe</span>
+    <div class="seg" id="hmTf">
+      <button data-v="1h">1h</button>
+      <button data-v="4h">4h</button>
+      <button data-v="24h" class="on">24h</button>
+      <button data-v="7d">7d</button>
+      <button data-v="30d">30d</button>
+    </div>
+    <span class="ctl-label">universe</span>
+    <div class="seg" id="hmUni">
+      <button data-v="100" class="on">top 100</button>
+      <button data-v="250">top 250</button>
+    </div>
+    <label style="display:flex;gap:5px;align-items:center;cursor:pointer">
+      <input type="checkbox" id="hmAuto" checked> auto-refresh 90s</label>
+    <input type="text" id="cgKey" placeholder="CoinGecko demo key (optional)"
+      style="background:var(--panel2);border:1px solid var(--line);color:var(--txt);font-family:var(--mono);
+             font-size:11px;padding:5px 9px;border-radius:3px;width:220px">
+    <button id="hmGo" style="padding:5px 14px">refresh now</button>
+    <span id="hmStatus"></span>
+  </div>
+  <div id="treemap"></div>
+  <div class="hm-note" id="hmNote"></div>
+  <div id="accumTableWrap"></div>
+</section>
+
+<!-- ================= TAB 3: NEWS ================= -->
+<section class="tabpage" id="tab-news">
+  <div class="newsgrid">
+    <div class="feedcol">
+      <h2>NEWS WIRE</h2>
+      <div class="fsub">CryptoCompare aggregate (Cointelegraph, CoinDesk, Decrypt, Bitcoin.com, …) ·
+        auto-refresh 5 min · <span id="newsStamp">—</span></div>
+      <div class="srcfilter" id="srcFilter"></div>
+      <div id="newsList">loading…</div>
+    </div>
+    <div class="feedcol">
+      <h2>RESEARCH DESK</h2>
+      <div class="fsub">Glassnode Insights · Coin Metrics State of the Network · Messari blog —
+        institutional-grade free research via RSS · <span id="resStamp">—</span></div>
+      <div id="resList">loading…</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= TAB 4: SMART MONEY (Nansen) ================= -->
+<section class="tabpage" id="tab-smartmoney">
+  <div class="hm-controls" style="margin-top:20px">
+    <span class="ctl-label">nansen api key</span>
+    <input type="password" id="nansenKey" placeholder="paste your Nansen API key"
+      style="background:var(--panel2);border:1px solid var(--line);color:var(--txt);font-family:var(--mono);
+             font-size:11px;padding:5px 9px;border-radius:3px;width:260px">
+    <span class="ctl-label">chains</span>
+    <label><input type="checkbox" class="smChain" value="ethereum" checked> ETH</label>
+    <label><input type="checkbox" class="smChain" value="solana" checked> SOL</label>
+    <label><input type="checkbox" class="smChain" value="base" checked> BASE</label>
+    <label><input type="checkbox" class="smChain" value="bnb"> BNB</label>
+    <label><input type="checkbox" class="smChain" value="arbitrum"> ARB</label>
+    <button id="smGo" style="padding:5px 14px">load smart money flows</button>
+    <span id="smStatus"></span>
+  </div>
+  <div class="hm-note">
+    Direct browser → api.nansen.ai calls can be blocked by CORS (their API is built for server-to-server).
+    If you see a CORS/network error below, set a proxy base: a 5-line endpoint on your Railway worker that
+    forwards the request with your key server-side — your smartmoney-digest already talks to Nansen, so this
+    is one route away. Then paste its URL here:
+  </div>
+  <div class="hm-controls">
+    <span class="ctl-label">proxy base (optional)</span>
+    <input type="text" id="nansenProxy" placeholder="https://your-railway-app.up.railway.app/nansen"
+      style="background:var(--panel2);border:1px solid var(--line);color:var(--txt);font-family:var(--mono);
+             font-size:11px;padding:5px 9px;border-radius:3px;width:360px">
+  </div>
+  <div id="smTableWrap" style="margin-top:14px"></div>
+</section>
+
+<footer>
+  On-chain data © <a href="https://tsypruyan.github.io/" target="_blank" rel="noopener">tsypruyan</a>
+  (<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>, non-commercial).
+  Market data: CoinGecko &amp; Binance public APIs. News: CryptoCompare. Research: publisher RSS feeds.
+  Zone labels and screener scores classify data versus its own history — context for your own decision
+  process, not trade signals or financial advice.
+  <div style="margin-top:10px;font-family:var(--mono);font-size:10.5px;letter-spacing:.02em">
+    DATA PROVENANCE — every number is fetched live from its origin; nothing here is synthetic or estimated:<br>
+    · on-chain metrics &amp; charts → tsypruyan.github.io (raw Plotly series embedded in each page)<br>
+    · live BTC price &amp; 4h windows → api.binance.com (public REST)<br>
+    · heatmap universe, mcap, volume, 1h/24h/7d/30d → api.coingecko.com /coins/markets<br>
+    · news wire → min-api.cryptocompare.com /data/v2/news<br>
+    · research → publisher RSS (Glassnode, Coin Metrics, Messari) via rss2json/allorigins<br>
+    · smart money flows → api.nansen.ai with your key (or via your own Railway proxy)<br>
+    computed locally (formula visible in source): composite heat score · accumulation score = turnover percentile − price-change percentile
+  </div>
+</footer>
+</div>
+
+<script>
+"use strict";
+
+/* ######################################################################
+   SHARED: tabs, clock, live BTC ticker
+###################################################################### */
+const $ = id => document.getElementById(id);
+document.querySelectorAll(".tab").forEach(t=>{
+  t.addEventListener("click", ()=>{
+    document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on"));
+    document.querySelectorAll(".tabpage").forEach(x=>x.classList.remove("on"));
+    t.classList.add("on");
+    $("tab-"+t.dataset.tab).classList.add("on");
+    if (t.dataset.tab === "heatmap" && !HM.loadedOnce) refreshHeatmap();
+    if (t.dataset.tab === "news" && !NEWS.loadedOnce){ refreshNews(); refreshResearch(); }
+    if (t.dataset.tab === "smartmoney" && !SM.loadedOnce && localStorage.getItem("nansenKey")) refreshSmartMoney();
+  });
+});
+setInterval(()=>{ $("clock").textContent = new Date().toLocaleTimeString("en-GB"); }, 1000);
+
+async function liveBTC(){
+  try{
+    const r = await fetch("https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT");
+    const d = await r.json();
+    $("pxLive").textContent = "$"+Math.round(+d.lastPrice).toLocaleString("en-US");
+    const c = +d.priceChangePercent;
+    $("pxLiveChg").textContent = (c>=0?"+":"")+c.toFixed(2)+"%";
+    $("pxLiveChg").style.color = c>=0 ? "var(--green)" : "var(--red)";
+  }catch(e){ $("pxLive").textContent = "—"; }
+}
+liveBTC(); setInterval(liveBTC, 30000);
+
+/* ######################################################################
+   PART A — ON-CHAIN TERMINAL (tsypruyan feed)
+###################################################################### */
+const PAGE_DIR = [
+  {cat:"Sentiment", id:"sinpl", title:"Parametric long-term supply"},
+  {cat:"Sentiment", id:"sinpl_p", title:"Long-term supply in profit"},
+  {cat:"Sentiment", id:"sinpl_l", title:"Long-term supply in loss"},
+  {cat:"Sentiment", id:"sinpl_pt", title:"Circulating supply in profit"},
+  {cat:"Sentiment", id:"sinpl_ptr", title:"Ratio of circ. supply in profit"},
+  {cat:"Sentiment", id:"sinpl_ltr", title:"Ratio of circ. supply in loss"},
+  {cat:"Sentiment", id:"waves1", title:"HODL waves"},
+  {cat:"Sentiment", id:"waves2", title:"Realised cap HODL waves"},
+  {cat:"Sentiment", id:"cap", title:"Realised and delta caps"},
+  {cat:"Sentiment", id:"spentpar_liveliness", title:"Liveliness"},
+  {cat:"Sentiment", id:"spentpar_hodledorlost", title:"Hodled or lost coins"},
+  {cat:"Sentiment", id:"spentpar_hodledorlost_change", title:"Hodler net position change"},
+  {cat:"Sentiment", id:"spentpar_sopr", title:"SOPR"},
+  {cat:"Sentiment", id:"spentpar_sopr_lfamily_ma", title:"Long-term SOPR family"},
+  {cat:"Sentiment", id:"spentpar_sopr_sfamily", title:"Short-term SOPR family"},
+  {cat:"Sentiment", id:"mvrv_sfamily", title:"Short-term MVRV family"},
+  {cat:"Sentiment", id:"tx_c", title:"Tx count"},
+  {cat:"Sentiment", id:"outputs_c", title:"Created tx outputs"},
+  {cat:"Sentiment", id:"outputs_pertx", title:"Outputs per tx"},
+  {cat:"Sentiment", id:"spent_outputs", title:"Spent tx outputs"},
+  {cat:"Sentiment", id:"spent_outputs_c", title:"Spent old outputs (count profile)"},
+  {cat:"Sentiment", id:"spent_outputs_v", title:"Spent old outputs (value profile)"},
+  {cat:"Sentiment", id:"utxo_cnt", title:"#UTXO"},
+  {cat:"Sentiment", id:"infl_rate", title:"Annual inflation rate"},
+  {cat:"Addresses", id:"addr_lc", title:"Linear composition of realised cap"},
+  {cat:"Addresses", id:"addr_lcw", title:"Realised cap composition weights"},
+  {cat:"Addresses", id:"addr_lcb", title:"Supply distribution in A addr."},
+  {cat:"Addresses", id:"addr_v", title:"Supply distribution in addr."},
+  {cat:"Addresses", id:"addr_c", title:"Special addresses count"},
+  {cat:"Addresses", id:"addr_c0", title:"Addresses count of non-zero balance"},
+  {cat:"Addresses", id:"addr_inp", title:"Ratio of addresses in profit"},
+  {cat:"Addresses", id:"addr_inl", title:"Addresses in loss"},
+  {cat:"Addresses", id:"addr_act", title:"Active addresses"},
+  {cat:"UTXO histograms", id:"utxo_h", title:"UTXO price hist."},
+  {cat:"UTXO histograms", id:"utxo_h_change", title:"UTXO price hist. change"},
+  {cat:"Miners", id:"miner_logwork", title:"Mining mean logarithmic complexity"},
+  {cat:"Miners", id:"miner_difficulty", title:"Mining difficulty"},
+  {cat:"Miners", id:"miner_hashrate", title:"Miner mean hash rate"},
+  {cat:"Miners", id:"miner_revenue_", title:"Miner revenue"},
+  {cat:"Miners", id:"fees", title:"Miner fees"},
+  {cat:"Miners", id:"feesratio", title:"Miner fees ratio"},
+  {cat:"Miners", id:"hashprice", title:"Miner hashprice"},
+  {cat:"Miners", id:"miners_cb_s", title:"Miners unspent supply"},
+  {cat:"Miners", id:"miners_cb_sprofile", title:"Miners unspent supply histogram"},
+  {cat:"Miners", id:"miners_cb_c", title:"Miners unspent tx outputs count"},
+  {cat:"Scripts", id:"utxotype_cnt", title:"UTXO script types count"},
+  {cat:"Scripts", id:"utxotype_supply", title:"UTXO script types value"},
+  {cat:"Scripts", id:"op_return", title:"OP_RETURN scripts count"},
+  {cat:"Scripts", id:"op_return_value", title:"OP_RETURN scripts value"},
+  {cat:"Scripts", id:"op_return_size", title:"OP_RETURN scripts size"},
+];
+const ALIASES = {
+  sopr:"spentpar_sopr","lth sopr":"spentpar_sopr_lfamily_ma","sth sopr":"spentpar_sopr_sfamily",
+  mvrv:"mvrv_sfamily",hodl:"waves1","hodl waves":"waves1",liveliness:"spentpar_liveliness",
+  "supply in profit":"sinpl_ptr","supply in loss":"sinpl_ltr",profit:"sinpl_ptr",loss:"sinpl_ltr",
+  "addresses in profit":"addr_inp","active addresses":"addr_act",active:"addr_act",
+  hashrate:"miner_hashrate",difficulty:"miner_difficulty",inflation:"infl_rate",
+  utxo:"utxo_cnt","realised cap":"cap","realized cap":"cap",hodler:"spentpar_hodledorlost_change",
+};
+const HOSTS = [
+  p => `https://tsypruyan.github.io/${p}.html`,
+  p => `https://raw.githubusercontent.com/tsypruyan/tsypruyan.github.io/main/${p}.html`,
+];
+
+function pl(pts){ return v => {
+  if (v <= pts[0][0]) return pts[0][1];
+  for (let i=1;i<pts.length;i++){
+    if (v <= pts[i][0]){ const [x0,y0]=pts[i-1],[x1,y1]=pts[i]; return y0+(y1-y0)*(v-x0)/(x1-x0); }
+  }
+  return pts[pts.length-1][1];
+};}
+
+const METRICS = [
+  { id:"sinpl_ptr", title:"Supply in profit (ratio)", pick:"in profit", fmt:v=>(v*100).toFixed(1)+"%",
+    desc:"Share of circulating supply whose last on-chain move happened below current price. >95% historically marks cycle tops; <55% marks capitulation floors.",
+    heat: pl([[0.45,2],[0.55,15],[0.70,38],[0.85,60],[0.95,82],[0.99,100]]), inComposite:true },
+  { id:"sinpl_ltr", title:"Supply in loss (ratio)", pick:"in loss", fmt:v=>(v*100).toFixed(1)+"%",
+    desc:"Complement of supply-in-profit. Sustained readings above ~45% have only occurred near major cycle bottoms (2015, 2018, 2022).",
+    heat: pl([[0.01,100],[0.05,82],[0.15,60],[0.30,38],[0.45,15],[0.55,2]]), inComposite:false },
+  { id:"spentpar_sopr", title:"SOPR", pick:"SOPR", smooth:7, fmt:v=>v.toFixed(4),
+    desc:"Spent Output Profit Ratio (7d MA for the zone read). <1 = coins moving at a loss; ~1 = breakeven defense; >1.03 sustained = heavy profit-taking. Watch how it behaves AT 1: support in bulls, resistance in bears.",
+    heat: pl([[0.94,5],[0.98,25],[1.00,50],[1.02,72],[1.05,92],[1.08,100]]), inComposite:true },
+  { id:"mvrv_sfamily", title:"STH MVRV (<180d)", pick:"<180d", fmt:v=>v.toFixed(3),
+    desc:"Market value / realized value for coins younger than 180 days. <1 = short-term holders underwater (historically accumulation); >1.3 = overheated.",
+    heat: pl([[0.70,5],[0.85,22],[1.00,50],[1.15,68],[1.35,88],[1.60,100]]), inComposite:true },
+  { id:"addr_inp", title:"Addresses in profit (ratio)", pick:"in profit", fmt:v=>(v*100).toFixed(1)+"%",
+    desc:"Share of funded addresses in profit. Address-weighted (retail-skewed) cousin of supply-in-profit. <60% = washed-out; >97% = euphoric.",
+    heat: pl([[0.50,5],[0.60,18],[0.75,42],[0.88,62],[0.95,80],[0.99,100]]), inComposite:true },
+  { id:"spentpar_sopr_lfamily_ma", title:"LTH SOPR (logl > 14)", pick:"logl > 14", fmt:v=>v.toFixed(3),
+    desc:"Long-term holder SOPR (lifespan-weighted, MA). Spikes well above 1 = old coins distributing into strength; <1 = even long-term holders capitulating.",
+    heat: pl([[0.7,8],[0.95,30],[1.2,50],[2.0,70],[3.5,88],[6,100]]), inComposite:true },
+  { id:"spentpar_liveliness", title:"Liveliness", pick:"liveliness", fmt:v=>v.toFixed(4), trend:90,
+    desc:"Ratio of spent to accumulated coin-days. Falling = HODLing dominates (constructive); rising = old coins waking up and being spent.",
+    heat:null, inComposite:false },
+  { id:"addr_act", title:"Active addresses (14d MA)", pick:"14d MA",
+    fmt:v=>Math.round(v).toLocaleString("en-US"), trend:90,
+    desc:"Network activity pulse. Read the trend, not the level: expanding usage supports price; contracting usage withdraws fuel.",
+    heat:null, inComposite:false },
+  { id:"infl_rate", title:"Annual inflation rate", pick:"rate, %", fmt:v=>v.toFixed(3)+"%",
+    desc:"New-issuance rate of BTC supply. Structural context: post-2024-halving issuance sits well below gold's supply growth.",
+    heat:null, inComposite:false },
+];
+
+const COMBOS = [
+  { key:"supply_pl", title:"Supply: profit × loss",
+    sub:"crossovers mark regime flips",
+    desc:"Ratio of circulating supply in profit vs in loss. When red crosses above green (loss > profit), the market has historically been inside a capitulation floor.",
+    parts:[
+      {page:"sinpl_ptr", pick:"in profit", name:"supply in profit", color:"#3FB68B", fill:true},
+      {page:"sinpl_ltr", pick:"in loss",   name:"supply in loss",   color:"#E25C5C", fill:true},
+    ]},
+  { key:"profit_supply_vs_addr", title:"Profit: supply × addresses",
+    sub:"whale-weighted vs retail-weighted",
+    desc:"Supply-in-profit weights by coins (whale-skewed); addresses-in-profit weights by wallets (retail-skewed). A wide gap shows where the pain is concentrated.",
+    parts:[
+      {page:"sinpl_ptr", pick:"in profit", name:"supply in profit (coins)", color:"#3FB68B"},
+      {page:"addr_inp",  pick:"in profit", name:"addresses in profit (wallets)", color:"#4D8DD6"},
+    ]},
+  { key:"sopr_sth_lth", title:"SOPR: spot × LTH",
+    sub:"who is selling — everyone vs old hands",
+    desc:"Aggregate SOPR vs long-term-holder SOPR (logl > 14). LTH spiking while aggregate stays ~1 = old coins distributing into strength; both below 1 = full-spectrum capitulation.",
+    parts:[
+      {page:"spentpar_sopr", pick:"SOPR", name:"SOPR (all spends)", color:"#4D8DD6"},
+      {page:"spentpar_sopr_lfamily_ma", pick:"logl > 14", name:"LTH SOPR (logl>14)", color:"#9B7FD4"},
+    ]},
+  { key:"mvrv_sopr", title:"STH MVRV × SOPR",
+    sub:"unrealized vs realized profit pressure",
+    desc:"STH MVRV (<180d) shows unrealized P/L of recent buyers; SOPR shows what is actually being realized on-chain.",
+    parts:[
+      {page:"mvrv_sfamily",  pick:"<180d", name:"STH MVRV <180d", color:"#E0A93E"},
+      {page:"spentpar_sopr", pick:"SOPR",  name:"SOPR", color:"#4D8DD6"},
+    ]},
+];
+
+const cache = new Map();
+function extractTraces(html){
+  const i = html.indexOf("Plotly.newPlot(");
+  if (i < 0) throw new Error("no Plotly.newPlot found");
+  const j = html.indexOf("[", i);
+  let depth = 0, inStr = false, esc = false;
+  for (let k = j; k < html.length; k++){
+    const c = html[k];
+    if (inStr){
+      if (esc) esc = false;
+      else if (c === "\\") esc = true;
+      else if (c === '"') inStr = false;
+    } else {
+      if (c === '"') inStr = true;
+      else if (c === "[") depth++;
+      else if (c === "]"){ depth--; if (depth === 0) return JSON.parse(html.slice(j, k+1)); }
+    }
+  }
+  throw new Error("unbalanced traces array");
+}
+async function fetchPage(pageId){
+  if (cache.has(pageId)) return cache.get(pageId);
+  let lastErr;
+  for (const host of HOSTS){
+    try{
+      const r = await fetch(host(pageId), {cache:"no-store"});
+      if (!r.ok) throw new Error("HTTP "+r.status);
+      const traces = extractTraces(await r.text());
+      cache.set(pageId, traces);
+      const btn = document.querySelector(`.pagebtn[data-id="${pageId}"]`);
+      if (btn) btn.classList.add("loaded");
+      return traces;
+    }catch(e){ lastErr = e; }
+  }
+  throw lastErr;
+}
+
+const num = a => a.filter(v => typeof v === "number" && isFinite(v));
+const pickTrace = (traces, sub) => traces.find(t => (t.name||"").includes(sub) && (t.y||[]).length > 50);
+const priceTrace = traces => traces.find(t => t.yaxis === "y2") || traces.find(t => t.name === "price");
+const mainTrace = traces => traces
+  .filter(t => t.yaxis !== "y2" && t.name !== "price" && (t.y||[]).length > 50)
+  .sort((a,b)=>b.y.length - a.y.length)[0];
+function lastVal(t, smooth){
+  const y = num(t.y); if (!y.length) return null;
+  if (smooth && y.length >= smooth){ const w = y.slice(-smooth); return w.reduce((a,b)=>a+b,0)/w.length; }
+  return y[y.length-1];
+}
+function trendPct(t, lookback){
+  const y = num(t.y); if (y.length < lookback+1) return null;
+  const prev = y[y.length-1-lookback], cur = y[y.length-1];
+  return prev ? (cur-prev)/Math.abs(prev)*100 : null;
+}
+function zoneFromHeat(h){
+  if (h < 22) return {label:"deep value · capitulation", cls:"z-deep"};
+  if (h < 45) return {label:"accumulation zone", cls:"z-accum"};
+  if (h < 62) return {label:"neutral", cls:"z-neutral"};
+  if (h < 82) return {label:"heating up", cls:"z-heat"};
+  return {label:"euphoria · distribution risk", cls:"z-euph"};
+}
+function verdictText(h){
+  if (h < 22) return ["DEEP VALUE — CAPITULATION REGIME",
+    "Most cycle-position signals sit where prior bear-market floors formed. Historically the zone of maximum opportunity and maximum pain — position sizing and patience matter more than timing here."];
+  if (h < 45) return ["ACCUMULATION REGIME",
+    "Signals sit below their historical midpoints: supply underwater, muted profit-taking. Historically where systematic accumulation outperformed chasing momentum."];
+  if (h < 62) return ["NEUTRAL — TRANSITION REGIME",
+    "On-chain positioning is mid-range with no dominant signal. Consistent with your WAIT-first doctrine: let the market show its hand."];
+  if (h < 82) return ["BULL REGIME — HEATING UP",
+    "Profit dominance is broad and spending behavior is active. Trend is constructive but the margin of safety is shrinking; ratchet risk management."];
+  return ["EUPHORIA — DISTRIBUTION RISK",
+    "Signals sit where prior cycle tops formed: near-total profit dominance and aggressive old-coin spending. Historically where distribution beat accumulation."];
+}
+
+const grid = $("grid");
+const state = {};
+function cardShell(m){
+  const el = document.createElement("div");
+  el.className = "card"; el.id = "card-"+m.id; el.tabIndex = 0;
+  el.innerHTML = `<div class="name">${m.title}</div><div class="ld">loading…</div>`;
+  el.addEventListener("click", ()=>showSingle(m.id));
+  el.addEventListener("keydown", e=>{ if(e.key==="Enter") showSingle(m.id); });
+  grid.appendChild(el);
+}
+function drawSpark(canvas, ys){
+  const dpr = window.devicePixelRatio||1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = w*dpr; canvas.height = h*dpr;
+  const ctx = canvas.getContext("2d"); ctx.scale(dpr,dpr);
+  const data = num(ys).slice(-365);
+  if (data.length < 2) return;
+  const min = Math.min(...data), max = Math.max(...data), span = (max-min)||1;
+  ctx.beginPath();
+  data.forEach((v,i)=>{
+    const x = i/(data.length-1)*w, y = h-2-(v-min)/span*(h-4);
+    i ? ctx.lineTo(x,y) : ctx.moveTo(x,y);
+  });
+  ctx.strokeStyle = "#4D8DD6"; ctx.lineWidth = 1.2; ctx.stroke();
+}
+function renderCard(m, t){
+  const el = $("card-"+m.id);
+  const v = lastVal(t, m.smooth);
+  let chip, sub = "";
+  if (m.heat){
+    const h = m.heat(v); state[m.id].heat = h;
+    const z = zoneFromHeat(h);
+    chip = `<span class="chip ${z.cls}">${z.label}</span>`;
+    sub = m.smooth ? `${m.smooth}d MA · raw ${m.fmt(lastVal(t))}` : `heat ${h.toFixed(0)}/100`;
+  } else if (m.trend){
+    const tp = trendPct(t, m.trend);
+    const dir = tp==null ? "—" : (tp>=0? "▲ +" : "▼ ") + tp.toFixed(1) + "% / "+m.trend+"d";
+    const cls = tp==null ? "z-info" : (m.id==="spentpar_liveliness" ? (tp<0?"z-accum":"z-heat") : (tp>0?"z-accum":"z-heat"));
+    chip = `<span class="chip ${cls}">${dir}</span>`; sub = "trend signal";
+  } else chip = `<span class="chip z-info">context</span>`;
+  el.innerHTML = `<div class="name">${m.title}</div><div class="val">${m.fmt(v)}</div>
+    <div class="sub">${sub}</div>${chip}<canvas class="spark"></canvas>`;
+  el.addEventListener("click", ()=>showSingle(m.id));
+  drawSpark(el.querySelector(".spark"), t.y);
+}
+function renderCardError(m, err){
+  $("card-"+m.id).innerHTML = `<div class="name">${m.title}</div>
+    <div class="val" style="font-size:14px;color:var(--red)">load failed</div>
+    <div class="sub">${String(err).slice(0,80)}</div><span class="chip z-err">retry on refresh</span>`;
+}
+function updateVerdict(){
+  const live = METRICS.filter(m=>m.inComposite && state[m.id] && state[m.id].heat!=null);
+  if (!live.length) return;
+  const h = live.reduce((a,m)=>a+state[m.id].heat,0)/live.length;
+  const [title, desc] = verdictText(h);
+  $("verdictTitle").textContent = title;
+  $("verdictDesc").textContent = desc;
+  const mk = $("gaugeMarker");
+  mk.style.left = h.toFixed(1)+"%"; mk.dataset.val = h.toFixed(0)+"/100";
+  $("statusLine").textContent = `composite from ${live.length} signals — ` +
+    live.map(m=>`${m.title.split(" (")[0]} ${state[m.id].heat.toFixed(0)}`).join(" · ");
+}
+function updateHeader(traces){
+  const pt = priceTrace(traces);
+  if (pt){
+    const p = lastVal(pt);
+    if (p) $("pxVal").textContent = "$"+Math.round(p).toLocaleString("en-US");
+    const x = pt.x[pt.x.length-1];
+    if (x) $("asOf").textContent = "data: "+String(x).slice(0,10);
+  }
+}
+
+const DARK_LAYOUT = {
+  paper_bgcolor:"#11161F", plot_bgcolor:"#0E1219",
+  font:{family:"IBM Plex Mono, monospace", size:11, color:"#C9D4E3"},
+  margin:{l:60,r:60,t:30,b:40},
+  xaxis:{gridcolor:"#1E2633", zeroline:false},
+  yaxis:{gridcolor:"#1E2633", zeroline:false, title:""},
+  yaxis2:{overlaying:"y", side:"right", type:"log", gridcolor:"rgba(0,0,0,0)",
+          zeroline:false, title:{text:"BTC price (log)",font:{size:10,color:"#6B7A90"}}},
+  legend:{orientation:"h", y:1.08, bgcolor:"rgba(0,0,0,0)"},
+  hovermode:"x unified",
+  hoverlabel:{bgcolor:"#1E2633", font:{family:"IBM Plex Mono"}},
+};
+function styledPrice(traces){
+  const pt = priceTrace(traces); if (!pt) return null;
+  return {...pt, yaxis:"y2", name:"price", opacity:.8,
+          line:{...(pt.line||{}), color:"#5A6B82", width:1}, fill:undefined};
+}
+function restyleAll(traces){
+  return traces.map(t=>{
+    const c = {...t};
+    if (c.yaxis === "y2" || c.name === "price"){
+      c.yaxis = "y2"; c.line = {...(c.line||{}), color:"#5A6B82", width:1};
+      c.opacity = .8; c.name = c.name || "price";
+    }
+    if (c.fill) c.opacity = Math.min(c.opacity ?? 1, .45);
+    return c;
+  });
+}
+function normTrace(t){
+  const y = num(t.y);
+  const min = Math.min(...y), max = Math.max(...y), span = (max-min)||1;
+  return {...t, y: t.y.map(v => typeof v === "number" ? (v-min)/span : v)};
+}
+function setActive(id){
+  document.querySelectorAll(".card").forEach(c=>c.classList.remove("active"));
+  const card = id && $("card-"+id);
+  if (card) card.classList.add("active");
+}
+function plotOC(traces, title, desc){
+  $("chartTitle").textContent = title;
+  $("chartDesc").textContent = desc;
+  Plotly.newPlot("chart", traces, {...DARK_LAYOUT}, {responsive:true, displaylogo:false});
+  $("chart").scrollIntoView({behavior:"smooth", block:"nearest"});
+}
+function showSingle(id){
+  const entry = state[id];
+  if (!entry || !entry.traces) return;
+  setActive(id);
+  const m = entry.metric;
+  plotOC(restyleAll(entry.traces),
+    m ? m.title : `tsypruyan / ${id}.html`,
+    m ? m.desc : "Generic render of all traces embedded in this page.");
+}
+async function showGeneric(id){
+  setActive(null);
+  $("chartTitle").textContent = `loading ${id}.html …`;
+  try{
+    const traces = await fetchPage(id);
+    state[id] = state[id] || {metric: METRICS.find(m=>m.id===id) || null};
+    state[id].traces = traces;
+    const d = PAGE_DIR.find(p=>p.id===id);
+    plotOC(restyleAll(traces),
+      d ? `${d.title} — ${id}.html` : `tsypruyan / ${id}.html`,
+      "Generic render of all traces embedded in this page.");
+  }catch(e){ $("chartTitle").textContent = `failed to load ${id}.html — ${e}`; }
+}
+async function showCombo(parts, title, desc){
+  setActive(null);
+  $("chartTitle").textContent = `loading combo: ${title} …`;
+  try{
+    const out = []; let priceAdded = false; const picked = [];
+    for (const part of parts){
+      const traces = await fetchPage(part.page);
+      const t = part.pick ? pickTrace(traces, part.pick) : mainTrace(traces);
+      if (!t) throw new Error(`trace not found in ${part.page}`);
+      picked.push({part, t});
+      if (!priceAdded){ const pt = styledPrice(traces); if (pt){ out.push(pt); priceAdded = true; } }
+    }
+    const ranges = picked.map(({t}) => { const y = num(t.y); return Math.max(...y)-Math.min(...y)||1; });
+    const norm = $("normChk").checked || Math.max(...ranges)/Math.min(...ranges) > 20;
+    for (const {part, t} of picked){
+      let c = {...t, yaxis:"y", name: part.name || t.name || part.page,
+        line:{...(t.line||{}), color: part.color || undefined, width:1.3},
+        opacity: part.fill ? .5 : .95,
+        fill: part.fill ? "tozeroy" : undefined, type:"scatter", mode:"lines"};
+      if (norm) c = normTrace(c);
+      out.push(c);
+    }
+    plotOC(out, title + (norm ? "  ·  normalized 0–1" : ""), desc);
+  }catch(e){ $("chartTitle").textContent = `combo failed — ${e}`; }
+}
+function resolvePage(q){
+  q = q.trim().toLowerCase().replace(/\.html$/,"");
+  if (!q) return null;
+  if (PAGE_DIR.some(p=>p.id===q)) return q;
+  if (ALIASES[q]) return ALIASES[q];
+  for (const [k,v] of Object.entries(ALIASES)) if (k.includes(q) || q.includes(k)) return v;
+  const hits = PAGE_DIR.filter(p => p.id.includes(q) || p.title.toLowerCase().includes(q));
+  if (hits.length) return hits.sort((a,b)=>a.title.length-b.title.length)[0].id;
+  return null;
+}
+async function handleCustom(){
+  const raw = $("customPage").value;
+  if (!raw.trim()) return;
+  const parts = raw.split("+").map(s=>s.trim()).filter(Boolean);
+  if (parts.length >= 2){
+    const resolved = parts.map(resolvePage);
+    const missing = parts.filter((p,i)=>!resolved[i]);
+    if (missing.length){ $("chartTitle").textContent = `no page found for: ${missing.join(", ")}`; return; }
+    const comboParts = resolved.map(id => ({page:id, pick:null, name:(PAGE_DIR.find(p=>p.id===id)||{}).title || id}));
+    const title = resolved.map(id=>(PAGE_DIR.find(p=>p.id===id)||{}).title||id).join(" × ");
+    showCombo(comboParts, title, "Custom overlay — main series of each page on a shared axis. Auto-normalized when scales diverge.");
+  } else {
+    const id = resolvePage(parts[0]);
+    if (!id){ $("chartTitle").textContent = `no page matches "${parts[0]}" — try the directory below or e.g. "sopr", "hodl waves", "hashrate"`; return; }
+    showGeneric(id);
+  }
+}
+function buildDirectory(){
+  const dir = $("dir");
+  for (const cat of [...new Set(PAGE_DIR.map(p=>p.cat))]){
+    const div = document.createElement("div");
+    div.className = "dircat"; div.innerHTML = `<h3>${cat}</h3>`;
+    const list = document.createElement("div"); list.className = "dirlist";
+    for (const p of PAGE_DIR.filter(x=>x.cat===cat)){
+      const b = document.createElement("button");
+      b.className = "pagebtn"; b.dataset.id = p.id; b.textContent = p.title; b.title = p.id+".html";
+      b.addEventListener("click", ()=>showGeneric(p.id));
+      list.appendChild(b);
+    }
+    div.appendChild(list); dir.appendChild(div);
+  }
+  $("dirCount").textContent = `${PAGE_DIR.length} pages — click any to load · loaded pages get a blue border`;
+  const dl = $("pageList");
+  for (const p of PAGE_DIR){
+    const o = document.createElement("option"); o.value = p.id; o.label = p.title; dl.appendChild(o);
+  }
+}
+function buildCombos(){
+  const box = $("combos");
+  for (const c of COMBOS){
+    const b = document.createElement("button");
+    b.className = "combo"; b.innerHTML = `${c.title}<small>${c.sub}</small>`;
+    b.addEventListener("click", ()=>showCombo(c.parts, c.title, c.desc));
+    box.appendChild(b);
+  }
+}
+async function loadAllOnchain(force){
+  if (force) cache.clear();
+  METRICS.forEach(m=>{
+    if (!$("card-"+m.id)) cardShell(m);
+    state[m.id] = state[m.id] || {metric:m};
+  });
+  let headerDone = false;
+  for (const m of METRICS){
+    try{
+      const traces = await fetchPage(m.id);
+      const t = pickTrace(traces, m.pick);
+      if (!t) throw new Error(`trace "${m.pick}" not found`);
+      state[m.id].traces = traces; state[m.id].trace = t;
+      renderCard(m, t); updateVerdict();
+      if (!headerDone){ updateHeader(traces); headerDone = true; }
+    }catch(e){ renderCardError(m, e); }
+  }
+}
+$("refreshBtn").addEventListener("click", ()=>{ $("verdictTitle").textContent = "Refreshing…"; loadAllOnchain(true); });
+$("customBtn").addEventListener("click", handleCustom);
+$("customPage").addEventListener("keydown", e=>{ if (e.key==="Enter") handleCustom(); });
+buildDirectory(); buildCombos(); loadAllOnchain();
+
+/* ######################################################################
+   PART B — HEATMAP (CoinGecko universe + Binance 4h window)
+###################################################################### */
+const STABLES = new Set(["usdt","usdc","dai","fdusd","tusd","usde","usds","pyusd","usdd","frax","usdp","gusd","eurc","eurt","usdl","usd1","usdtb","rlusd","busd","lusd","crvusd","gho"]);
+const WRAPPED = new Set(["wbtc","steth","wsteth","weth","weeth","cbbtc","reth","cbeth","rseth","ezeth","wbeth","jitosol","msol","lbtc","solvbtc","clbtc","susde","sdai","tbtc","meth","oseth","stsol","frxeth","sfrxeth","swETH".toLowerCase(),"bnsol","wbnb","jupsol"]);
+
+const HM = { mode:"mcap", tf:"24h", uni:"100", loadedOnce:false, timer:null, binanceSymbols:null };
+const TF_FIELD = {
+  "1h":"price_change_percentage_1h_in_currency",
+  "24h":"price_change_percentage_24h_in_currency",
+  "7d":"price_change_percentage_7d_in_currency",
+  "30d":"price_change_percentage_30d_in_currency",
+};
+
+function segWire(segId, key){
+  $(segId).querySelectorAll("button").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      $(segId).querySelectorAll("button").forEach(x=>x.classList.remove("on"));
+      b.classList.add("on"); HM[key] = b.dataset.v; refreshHeatmap();
+    });
+  });
+}
+segWire("hmMode","mode"); segWire("hmTf","tf"); segWire("hmUni","uni");
+$("hmGo").addEventListener("click", ()=>refreshHeatmap());
+$("cgKey").value = localStorage.getItem("cgkey") || "";
+$("cgKey").addEventListener("change", ()=>localStorage.setItem("cgkey", $("cgKey").value.trim()));
+$("hmAuto").addEventListener("change", scheduleHM);
+function scheduleHM(){
+  clearInterval(HM.timer);
+  if ($("hmAuto").checked) HM.timer = setInterval(()=>{ if($("tab-heatmap").classList.contains("on")) refreshHeatmap(true); }, 90000);
+}
+scheduleHM();
+
+async function fetchMarkets(){
+  const key = $("cgKey").value.trim();
+  const url = "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc"
+    + `&per_page=${HM.uni}&page=1&sparkline=false`
+    + "&price_change_percentage=1h,24h,7d,30d"
+    + (key ? `&x_cg_demo_api_key=${encodeURIComponent(key)}` : "");
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("CoinGecko HTTP "+r.status+(r.status===429?" (rate limited — add a free demo key or wait)":""));
+  return r.json();
+}
+async function binanceValidSymbols(){
+  if (HM.binanceSymbols) return HM.binanceSymbols;
+  const r = await fetch("https://api.binance.com/api/v3/ticker/price");
+  const all = await r.json();
+  HM.binanceSymbols = new Set(all.map(t=>t.symbol));
+  return HM.binanceSymbols;
+}
+async function binance4h(symbols){
+  const valid = await binanceValidSymbols();
+  const ok = symbols.filter(s=>valid.has(s));
+  const map = {};
+  for (let i=0;i<ok.length;i+=50){
+    const chunk = ok.slice(i,i+50);
+    try{
+      const url = "https://api.binance.com/api/v3/ticker?windowSize=4h&symbols="
+        + encodeURIComponent(JSON.stringify(chunk));
+      const r = await fetch(url);
+      if (!r.ok) continue;
+      for (const t of await r.json())
+        map[t.symbol] = {chg:+t.priceChangePercent, vol:+t.quoteVolume};
+    }catch(e){}
+  }
+  return map;
+}
+function percentileRanks(vals){
+  const idx = vals.map((v,i)=>[v,i]).sort((a,b)=>a[0]-b[0]);
+  const out = new Array(vals.length);
+  idx.forEach(([_,orig],rank)=> out[orig] = vals.length>1 ? rank/(vals.length-1)*100 : 50);
+  return out;
+}
+function chgColor(c, maxAbs){
+  // bright Coinglass-style: vivid green/red, intensity scales with magnitude
+  if (Math.abs(c) < 0.05) return "hsl(218, 14%, 34%)"; // truly flat -> clean slate
+  const t = Math.min(1, Math.abs(c) / maxAbs);
+  if (c >= 0) return `hsl(152, ${62+23*t}%, ${36+12*t}%)`;   // #2fa874 -> vivid #0ecb81
+  return `hsl(355, ${64+18*t}%, ${42+10*t}%)`;               // #c24a55 -> vivid #f6465d
+}
+function scoreColor(s){ // -100..100 -> warm red .. slate .. bright teal
+  if (Math.abs(s) < 6) return "hsl(218, 14%, 34%)";
+  const t = Math.min(1, Math.abs(s)/85);
+  if (s >= 0) return `hsl(172, ${58+26*t}%, ${34+13*t}%)`;   // accumulation = bright teal
+  return `hsl(18, ${60+20*t}%, ${40+10*t}%)`;                // already pumped = warm orange-red
+}
+const fmtUSD = v => v>=1e12 ? "$"+(v/1e12).toFixed(2)+"T" : v>=1e9 ? "$"+(v/1e9).toFixed(2)+"B"
+  : v>=1e6 ? "$"+(v/1e6).toFixed(1)+"M" : "$"+Math.round(v).toLocaleString();
+
+async function refreshHeatmap(quiet){
+  HM.loadedOnce = true;
+  if (!quiet) $("hmStatus").textContent = "loading…";
+  try{
+    const raw = await fetchMarkets();
+    let rows = raw.filter(r => r && r.market_cap>0 && r.total_volume>0
+      && !STABLES.has(r.symbol) && !WRAPPED.has(r.symbol));
+
+    let tfChg, tfVol, tfLabel = HM.tf;
+    if (HM.tf === "4h"){
+      const syms = rows.map(r => r.symbol.toUpperCase()+"USDT");
+      const b = await binance4h(syms);
+      rows = rows.filter(r => b[r.symbol.toUpperCase()+"USDT"]);
+      tfChg = rows.map(r => b[r.symbol.toUpperCase()+"USDT"].chg);
+      tfVol = rows.map(r => b[r.symbol.toUpperCase()+"USDT"].vol);
+    } else {
+      const f = TF_FIELD[HM.tf];
+      rows = rows.filter(r => typeof r[f] === "number");
+      tfChg = rows.map(r => r[f]);
+      tfVol = rows.map(r => r.total_volume); // CoinGecko volume is 24h
+    }
+    if (!rows.length) throw new Error("no rows after filtering");
+
+    const mcaps = rows.map(r=>r.market_cap);
+    const turns = rows.map((r,i)=> tfVol[i]/r.market_cap);
+    const rT = percentileRanks(turns), rC = percentileRanks(tfChg);
+    const scores = rows.map((_,i)=> rT[i]-rC[i]);
+
+    // treemap arrays
+    const labels = rows.map(r=>r.symbol.toUpperCase());
+    let values, colors, texts;
+    const maxAbs = Math.max(2, ...tfChg.map(Math.abs)) * 0.6;
+    if (HM.mode === "mcap"){
+      values = mcaps;
+      colors = tfChg.map(c=>chgColor(c, maxAbs));
+      texts = rows.map((r,i)=>`${tfChg[i]>=0?"+":""}${tfChg[i].toFixed(1)}%`);
+    } else if (HM.mode === "volume"){
+      values = tfVol;
+      colors = tfChg.map(c=>chgColor(c, maxAbs));
+      texts = rows.map((r,i)=>`${tfChg[i]>=0?"+":""}${tfChg[i].toFixed(1)}%`);
+    } else { // accumulation screener
+      values = tfVol;
+      colors = scores.map(scoreColor);
+      texts = scores.map(s=>`score ${s.toFixed(0)}`);
+    }
+    const custom = rows.map((r,i)=>[
+      fmtUSD(r.market_cap), fmtUSD(tfVol[i]),
+      (turns[i]*100).toFixed(1)+"%", tfChg[i].toFixed(2)+"%", scores[i].toFixed(0),
+      "$"+(r.current_price>=1? r.current_price.toLocaleString(): r.current_price.toPrecision(4)),
+    ]);
+    Plotly.newPlot("treemap", [{
+      type:"treemap", labels, parents: labels.map(()=> ""),
+      values, text:texts, textinfo:"label+text",
+      marker:{colors, line:{color:"#0B0E14", width:2}, pad:{t:4,l:4,r:4,b:4}},
+      textfont:{family:"IBM Plex Mono, monospace", color:"#FFFFFF", size:13},
+      customdata: custom,
+      hovertemplate:"<b>%{label}</b>  %{customdata[5]}<br>"+
+        "mcap %{customdata[0]} · vol %{customdata[1]}<br>"+
+        "turnover %{customdata[2]} · chg("+tfLabel+") %{customdata[3]}<br>"+
+        "accum score %{customdata[4]}<extra></extra>",
+      tiling:{packing:"squarify"},
+    }],{
+      paper_bgcolor:"#11161F", margin:{l:6,r:6,t:6,b:6},
+      font:{family:"IBM Plex Mono, monospace", size:13, color:"#FFFFFF"},
+    },{responsive:true, displaylogo:false});
+
+    // accumulation table (always computed; shown prominently in accum mode)
+    const ranked = rows.map((r,i)=>({r, chg:tfChg[i], turn:turns[i], score:scores[i], vol:tfVol[i]}))
+      .sort((a,b)=>b.score-a.score).slice(0,15);
+    $("accumTableWrap").innerHTML = `
+      <div class="sectionhead" style="margin-top:18px"><h2>TOP ACCUMULATION CANDIDATES — ${tfLabel}</h2>
+        <span>high turnover, low price move · watchlist, not buy signals — absorption can be distribution too</span></div>
+      <table class="accum"><thead><tr>
+        <th>coin</th><th>price</th><th>chg ${tfLabel}</th><th>volume</th><th>vol/mcap</th><th>score</th><th></th>
+      </tr></thead><tbody>
+      ${ranked.map(({r,chg,turn,score,vol})=>`<tr>
+        <td><b>${r.symbol.toUpperCase()}</b> <span style="color:var(--muted)">${r.name}</span></td>
+        <td>$${r.current_price>=1? r.current_price.toLocaleString(): r.current_price.toPrecision(4)}</td>
+        <td class="${chg>=0?"pos":"neg"}">${chg>=0?"+":""}${chg.toFixed(2)}%</td>
+        <td>${fmtUSD(vol)}</td>
+        <td>${(turn*100).toFixed(1)}%</td>
+        <td>${score.toFixed(0)}</td>
+        <td style="width:120px"><span class="scorebar" style="width:${Math.max(2,score)}px"></span></td>
+      </tr>`).join("")}
+      </tbody></table>`;
+
+    $("hmNote").textContent =
+      (HM.tf==="4h"
+        ? "4h window from Binance rolling ticker — coins without a Binance USDT pair are excluded; volume shown is 4h quote volume."
+        : "Volume from CoinGecko is always 24h (their API does not provide per-timeframe volume); % change matches the selected timeframe.")
+      + " Stablecoins and wrapped/staked assets are filtered out. Accumulation score = turnover percentile − price-change percentile.";
+    $("hmStatus").textContent = "updated "+new Date().toLocaleTimeString("en-GB")
+      + ($("cgKey").value.trim() ? "" : " · no API key: keep refresh ≥90s to avoid CoinGecko rate limits");
+  }catch(e){
+    $("hmStatus").textContent = "error: "+e.message;
+  }
+}
+
+/* ######################################################################
+   PART C — NEWS & RESEARCH (24/7 auto-refresh)
+###################################################################### */
+const NEWS = { loadedOnce:false, items:[], activeSrc:"ALL" };
+const RESEARCH_FEEDS = [
+  // edit freely — any RSS feed works
+  {name:"Glassnode",   url:"https://insights.glassnode.com/rss/"},
+  {name:"Coin Metrics",url:"https://coinmetrics.substack.com/feed"},
+  {name:"Messari",     url:"https://messari.io/rss"},
+];
+const ago = ts => {
+  const s = Math.max(1,(Date.now()/1000 - ts));
+  if (s<3600) return Math.round(s/60)+"m ago";
+  if (s<86400) return Math.round(s/3600)+"h ago";
+  return Math.round(s/86400)+"d ago";
+};
+
+async function refreshNews(){
+  NEWS.loadedOnce = true;
+  try{
+    const r = await fetch("https://min-api.cryptocompare.com/data/v2/news/?lang=EN");
+    const d = await r.json();
+    NEWS.items = (d.Data||[]).slice(0,60);
+    const sources = ["ALL", ...new Set(NEWS.items.map(n=>n.source_info?.name||"?"))].slice(0,12);
+    $("srcFilter").innerHTML = sources.map(s=>
+      `<span class="srcchip ${s===NEWS.activeSrc?"on":""}" data-s="${s}">${s}</span>`).join("");
+    $("srcFilter").querySelectorAll(".srcchip").forEach(c=>c.addEventListener("click",()=>{
+      NEWS.activeSrc = c.dataset.s; renderNews();
+      $("srcFilter").querySelectorAll(".srcchip").forEach(x=>x.classList.toggle("on", x.dataset.s===NEWS.activeSrc));
+    }));
+    renderNews();
+    $("newsStamp").textContent = "updated "+new Date().toLocaleTimeString("en-GB");
+  }catch(e){
+    $("newsList").innerHTML = `<div class="nitem">news feed error: ${e.message}</div>`;
+  }
+}
+function renderNews(){
+  const items = NEWS.items.filter(n => NEWS.activeSrc==="ALL" || (n.source_info?.name===NEWS.activeSrc));
+  $("newsList").innerHTML = items.slice(0,40).map(n=>`
+    <a class="nitem" href="${n.url}" target="_blank" rel="noopener">
+      <div class="nt">${n.title}</div>
+      <div class="nm"><span class="src">${n.source_info?.name||"?"}</span>
+        <span>${ago(n.published_on)}</span>
+        <span>${(n.categories||"").split("|").slice(0,3).join(" · ")}</span></div>
+    </a>`).join("");
+}
+
+async function fetchRSS(feed){
+  // primary: rss2json (free, CORS); fallback: allorigins raw + DOMParser
+  try{
+    const r = await fetch("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(feed.url));
+    const d = await r.json();
+    if (d.status === "ok") return d.items.map(it=>({
+      title: it.title, url: it.link, src: feed.name,
+      ts: Math.floor(new Date(it.pubDate).getTime()/1000) || 0,
+    }));
+    throw new Error("rss2json: "+d.status);
+  }catch(e){
+    const r = await fetch("https://api.allorigins.win/raw?url="+encodeURIComponent(feed.url));
+    const xml = new DOMParser().parseFromString(await r.text(), "text/xml");
+    return [...xml.querySelectorAll("item")].map(it=>({
+      title: it.querySelector("title")?.textContent || "",
+      url: it.querySelector("link")?.textContent || "",
+      src: feed.name,
+      ts: Math.floor(new Date(it.querySelector("pubDate")?.textContent||0).getTime()/1000) || 0,
+    }));
+  }
+}
+async function refreshResearch(){
+  const all = [];
+  await Promise.all(RESEARCH_FEEDS.map(async f=>{
+    try{ all.push(...await fetchRSS(f)); }catch(e){ /* feed down — skip */ }
+  }));
+  all.sort((a,b)=>b.ts-a.ts);
+  $("resList").innerHTML = all.length ? all.slice(0,25).map(it=>`
+    <a class="nitem" href="${it.url}" target="_blank" rel="noopener">
+      <div class="nt">${it.title}</div>
+      <div class="nm"><span class="src">${it.src}</span><span>${it.ts?ago(it.ts):""}</span></div>
+    </a>`).join("")
+    : `<div class="nitem">all research feeds unreachable right now — RSS proxies can be flaky; retrying on next cycle</div>`;
+  $("resStamp").textContent = "updated "+new Date().toLocaleTimeString("en-GB");
+}
+setInterval(()=>{ if ($("tab-news").classList.contains("on")){ refreshNews(); refreshResearch(); } }, 300000);
+
+/* ######################################################################
+   PART D — SMART MONEY (Nansen API)
+   NANSEN_CFG follows the documented beta API; if Nansen changes their
+   schema, adjust paths/body here — docs.nansen.ai
+###################################################################### */
+const SM = { loadedOnce:false };
+const NANSEN_CFG = {
+  base: "https://api.nansen.ai/api/beta",
+  inflowsPath: "/smart-money/inflows",
+  smFilter: ["180D Smart Trader","Fund","Smart Trader"],
+};
+$("nansenKey").value = localStorage.getItem("nansenKey") || "";
+$("nansenKey").addEventListener("change", ()=>localStorage.setItem("nansenKey", $("nansenKey").value.trim()));
+$("nansenProxy").value = localStorage.getItem("nansenProxy") || "";
+$("nansenProxy").addEventListener("change", ()=>localStorage.setItem("nansenProxy", $("nansenProxy").value.trim()));
+$("smGo").addEventListener("click", refreshSmartMoney);
+
+const smNum = v => { const n = typeof v === "string" ? parseFloat(v.replace(/[$,]/g,"")) : +v;
+  return isFinite(n) ? n : null; };
+const smFmt = v => v==null ? "—" :
+  (v<0?"-":"")+ (Math.abs(v)>=1e9 ? "$"+(Math.abs(v)/1e9).toFixed(2)+"B"
+  : Math.abs(v)>=1e6 ? "$"+(Math.abs(v)/1e6).toFixed(2)+"M"
+  : Math.abs(v)>=1e3 ? "$"+(Math.abs(v)/1e3).toFixed(1)+"K" : "$"+Math.abs(v).toFixed(0));
+
+async function refreshSmartMoney(){
+  SM.loadedOnce = true;
+  const key = $("nansenKey").value.trim();
+  if (!key){ $("smStatus").textContent = "paste your Nansen API key first"; return; }
+  const chains = [...document.querySelectorAll(".smChain:checked")].map(c=>c.value);
+  if (!chains.length){ $("smStatus").textContent = "select at least one chain"; return; }
+  $("smStatus").textContent = "loading…";
+  const proxy = $("nansenProxy").value.trim().replace(/\/$/,"");
+  const url = (proxy || NANSEN_CFG.base) + NANSEN_CFG.inflowsPath;
+  try{
+    const r = await fetch(url, {
+      method:"POST",
+      headers:{ "Content-Type":"application/json", "apiKey": key },
+      body: JSON.stringify({
+        parameters:{ smFilter: NANSEN_CFG.smFilter, chains,
+                     includeStablecoin:false, includeNativeTokens:true },
+        pagination:{ page:1, recordsPerPage:100 },
+      }),
+    });
+    if (!r.ok) throw new Error("HTTP "+r.status+" — "+(await r.text()).slice(0,160));
+    const d = await r.json();
+    const rows = Array.isArray(d) ? d : (d.data || d.result || d.items || []);
+    if (!rows.length) throw new Error("empty response — check key tier / schema in NANSEN_CFG");
+
+    // defensive field mapping: Nansen has renamed fields between versions
+    const get = (o, keys) => { for (const k of keys) if (o[k] !== undefined) return o[k]; return null; };
+    const mapped = rows.map(o=>({
+      symbol: get(o,["symbol","tokenSymbol","token_symbol"]) || "?",
+      chain:  get(o,["chain","chainName"]) || "?",
+      f24: smNum(get(o,["volume24hUSD","netflow24hUSD","volume_24h_usd","usd_value_24h"])),
+      f7d: smNum(get(o,["volume7dUSD","netflow7dUSD","volume_7d_usd"])),
+      f30: smNum(get(o,["volume30dUSD","netflow30dUSD","volume_30d_usd"])),
+      traders: get(o,["nofTraders","traders","nof_traders"]),
+      sector: ([]).concat(get(o,["sectors","sector"])||[]).slice(0,2).join(", "),
+      addr: get(o,["tokenAddress","token_address"]) || "",
+    })).filter(m=>m.f24!=null || m.f7d!=null);
+    mapped.sort((a,b)=>(b.f24??-1e18)-(a.f24??-1e18));
+
+    $("smTableWrap").innerHTML = `
+      <div class="sectionhead"><h2>SMART MONEY NETFLOWS</h2>
+        <span>${chains.join(" · ")} — filter: ${NANSEN_CFG.smFilter.join(", ")} · source: ${proxy?"your proxy → ":""}Nansen API</span></div>
+      <table class="accum"><thead><tr>
+        <th>token</th><th>chain</th><th>flow 24h</th><th>flow 7d</th><th>flow 30d</th><th>traders</th><th>sector</th>
+      </tr></thead><tbody>
+      ${mapped.slice(0,40).map(m=>`<tr>
+        <td><b>${m.symbol}</b></td>
+        <td style="text-align:left;color:var(--muted)">${m.chain}</td>
+        <td class="${(m.f24??0)>=0?"pos":"neg"}">${smFmt(m.f24)}</td>
+        <td class="${(m.f7d??0)>=0?"pos":"neg"}">${smFmt(m.f7d)}</td>
+        <td class="${(m.f30??0)>=0?"pos":"neg"}">${smFmt(m.f30)}</td>
+        <td>${m.traders ?? "—"}</td>
+        <td style="text-align:left;color:var(--muted)">${m.sector}</td>
+      </tr>`).join("")}
+      </tbody></table>`;
+    $("smStatus").textContent = "updated "+new Date().toLocaleTimeString("en-GB")+" · "+mapped.length+" tokens";
+  }catch(e){
+    const corsHint = /failed to fetch|networkerror|cors/i.test(String(e));
+    $("smTableWrap").innerHTML = `<div class="nitem" style="border-color:var(--red)">
+      <div class="nt">Nansen call failed: ${String(e.message||e).slice(0,200)}</div>
+      <div class="nm">${corsHint
+        ? "This looks like CORS — the browser cannot call api.nansen.ai directly. Route it through your Railway worker: add an endpoint that forwards POST body to Nansen with your key server-side, enable CORS (allow *), and paste its URL in the proxy field above. FastAPI version is ~10 lines on top of your existing hope.io/smartmoney-digest stack."
+        : "Check the key, your plan tier, or adjust NANSEN_CFG paths to match current docs.nansen.ai schema."}</div>
+    </div>`;
+    $("smStatus").textContent = "failed";
+  }
+}
+
+</script>
+</body>
+</html>
